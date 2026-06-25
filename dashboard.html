@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TensorFlow 训练监控平台</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --panel: #ffffff;
+      --text: #172033;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --blue: #2563eb;
+      --green: #059669;
+      --red: #dc2626;
+      --amber: #d97706;
+      --purple: #7c3aed;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .page {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .subtitle { color: var(--muted); margin-top: 6px; }
+    .toolbar, .status-grid, .panel, .log-box {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 1px 2px rgba(16,24,40,.04);
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn.danger { background: #fff; color: var(--red); border-color: #fecaca; }
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 84px;
+    }
+    .metric .label {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .metric .value {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.2;
+      word-break: break-word;
+    }
+    .metric .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .panel { padding: 14px; }
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    canvas { width: 100%; height: 320px; }
+    .log-box { padding: 14px; }
+    .log-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      border-bottom: 1px solid var(--line);
+      padding: 10px 8px;
+      font-size: 13px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .table-wrap { overflow: auto; max-height: 360px; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 0 3px rgba(220,38,38,.10);
+    }
+    .dot.on {
+      background: var(--green);
+      box-shadow: 0 0 0 3px rgba(5,150,105,.12);
+    }
+    .chip {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      background: #eef2ff;
+      color: #3730a3;
+      margin-left: 8px;
+    }
+    .empty {
+      color: var(--muted);
+      padding: 18px 0;
+      text-align: center;
+    }
+    @media (max-width: 1200px) {
+      .status-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      h1 { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div>
+        <h1>TensorFlow 训练监控平台</h1>
+        <div class="subtitle">实时查看 epoch、loss、accuracy、学习率和 run 状态</div>
+      </div>
+      <div class="status"><span class="dot" id="dot"></span><span id="conn">Disconnected</span><span class="chip" id="runChip">idle</span></div>
+    </header>
+
+    <div class="toolbar">
+      <div>
+        <button class="btn primary" onclick="refreshState()">刷新状态</button>
+        <button class="btn danger" onclick="resetRun()">清空历史</button>
+      </div>
+      <div id="runMeta" class="subtitle">等待训练开始</div>
+    </div>
+
+    <section class="status-grid">
+      <div class="metric"><div class="label">当前 Epoch</div><div class="value" id="epoch">-</div><div class="hint" id="totalEpochs">/ -</div></div>
+      <div class="metric"><div class="label">Train Loss</div><div class="value" id="trainLoss">-</div><div class="hint">latest</div></div>
+      <div class="metric"><div class="label">Val Loss</div><div class="value" id="valLoss">-</div><div class="hint">latest</div></div>
+      <div class="metric"><div class="label">Train Acc</div><div class="value" id="trainAcc">-</div><div class="hint">latest</div></div>
+      <div class="metric"><div class="label">Val Acc</div><div class="value" id="valAcc">-</div><div class="hint">latest</div></div>
+      <div class="metric"><div class="label">Learning Rate</div><div class="value" id="lr">-</div><div class="hint">latest</div></div>
+    </section>
+
+    <section class="grid">
+      <div class="panel">
+        <h2>Loss 曲线</h2>
+        <canvas id="lossChart"></canvas>
+      </div>
+      <div class="panel">
+        <h2>Accuracy 曲线</h2>
+        <canvas id="accChart"></canvas>
+      </div>
+    </section>
+
+    <section class="log-box">
+      <div class="log-head">
+        <h2 style="margin:0;font-size:16px;">训练记录</h2>
+        <div class="subtitle" id="historyCount">0 epochs</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Epoch</th>
+              <th>Train Loss</th>
+              <th>Val Loss</th>
+              <th>Train Acc</th>
+              <th>Val Acc</th>
+              <th>LR</th>
+              <th>Epoch Time</th>
+              <th>Total Time</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr><td colspan="8" class="empty">等待训练数据...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const history = [];
+    const httpBase = location.protocol === 'file:' ? 'http://localhost:8765' : location.origin;
+    const wsBase = location.protocol === 'file:' ? 'ws://localhost:8765' : `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
+    const wsUrl = `${wsBase}/ws`;
+    let ws;
+    let reconnectTimer = null;
+
+    const baseOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { position: 'top' } },
+      scales: { x: { grid: { color: '#f3f4f6' } }, y: { grid: { color: '#f3f4f6' } } }
+    };
+
+    const lossChart = new Chart(document.getElementById('lossChart'), {
+      type: 'line',
+      data: { labels: [], datasets: [
+        { label: 'Train Loss', data: [], borderColor: '#dc2626', backgroundColor: 'rgba(220,38,38,.08)', tension: .25, pointRadius: 2 },
+        { label: 'Val Loss', data: [], borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.08)', tension: .25, pointRadius: 2 },
+      ] },
+      options: { ...baseOptions, scales: { x: baseOptions.scales.x, y: { ...baseOptions.scales.y, beginAtZero: true } } }
+    });
+
+    const accChart = new Chart(document.getElementById('accChart'), {
+      type: 'line',
+      data: { labels: [], datasets: [
+        { label: 'Train Acc', data: [], borderColor: '#059669', backgroundColor: 'rgba(5,150,105,.08)', tension: .25, pointRadius: 2 },
+        { label: 'Val Acc', data: [], borderColor: '#7c3aed', backgroundColor: 'rgba(124,58,237,.08)', tension: .25, pointRadius: 2 },
+      ] },
+      options: { ...baseOptions, scales: { x: baseOptions.scales.x, y: { ...baseOptions.scales.y, min: 0, max: 1 } } }
+    });
+
+    function setConnection(on) {
+      document.getElementById('dot').className = on ? 'dot on' : 'dot';
+      document.getElementById('conn').textContent = on ? 'Connected' : 'Disconnected';
+    }
+
+    function fmt(n, digits = 4) {
+      return typeof n === 'number' && Number.isFinite(n) ? n.toFixed(digits) : '-';
+    }
+
+    function fmtTime(seconds) {
+      if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '-';
+      const s = Math.floor(seconds % 60);
+      const m = Math.floor(seconds / 60) % 60;
+      const h = Math.floor(seconds / 3600);
+      return h ? `${h}h ${m}m ${s}s` : m ? `${m}m ${s}s` : `${s}s`;
+    }
+
+    function updateRun(run) {
+      const chip = document.getElementById('runChip');
+      chip.textContent = run?.status || 'idle';
+      document.getElementById('runMeta').textContent = run?.started_at ? `framework: ${run.framework || 'TensorFlow'} | started: ${run.started_at}` : '等待训练开始';
+      document.getElementById('totalEpochs').textContent = run?.total_epochs ? `/ ${run.total_epochs}` : '/ -';
+    }
+
+    function updateMetrics(row) {
+      document.getElementById('epoch').textContent = row?.epoch ?? '-';
+      document.getElementById('trainLoss').textContent = fmt(row?.train_loss);
+      document.getElementById('valLoss').textContent = fmt(row?.val_loss);
+      document.getElementById('trainAcc').textContent = row?.train_acc != null ? `${fmt(row.train_acc * 100, 2)}%` : '-';
+      document.getElementById('valAcc').textContent = row?.val_acc != null ? `${fmt(row.val_acc * 100, 2)}%` : '-';
+      document.getElementById('lr').textContent = row?.lr != null ? Number(row.lr).toExponential(2) : '-';
+    }
+
+    function updateCharts() {
+      const epochs = history.map(d => d.epoch);
+      lossChart.data.labels = epochs;
+      lossChart.data.datasets[0].data = history.map(d => d.train_loss);
+      lossChart.data.datasets[1].data = history.map(d => d.val_loss);
+      lossChart.update();
+
+      accChart.data.labels = epochs;
+      accChart.data.datasets[0].data = history.map(d => d.train_acc);
+      accChart.data.datasets[1].data = history.map(d => d.val_acc);
+      accChart.update();
+    }
+
+    function updateTable() {
+      const body = document.getElementById('historyBody');
+      document.getElementById('historyCount').textContent = `${history.length} epochs`;
+      if (!history.length) {
+        body.innerHTML = '<tr><td colspan="8" class="empty">等待训练数据...</td></tr>';
+        return;
+      }
+      const bestValAcc = Math.max(...history.map(d => d.val_acc ?? -Infinity));
+      const minValLoss = Math.min(...history.map(d => d.val_loss ?? Infinity));
+      body.innerHTML = history.map(d => `
+        <tr>
+          <td>${d.epoch ?? '-'}</td>
+          <td>${fmt(d.train_loss)}</td>
+          <td${d.val_loss === minValLoss ? ' style="color:var(--green);font-weight:700;"' : ''}>${fmt(d.val_loss)}</td>
+          <td>${d.train_acc != null ? `${fmt(d.train_acc * 100, 2)}%` : '-'}</td>
+          <td${d.val_acc === bestValAcc ? ' style="color:var(--green);font-weight:700;"' : ''}>${d.val_acc != null ? `${fmt(d.val_acc * 100, 2)}%` : '-'}</td>
+          <td>${d.lr != null ? Number(d.lr).toExponential(2) : '-'}</td>
+          <td>${fmtTime(d.epoch_time)}</td>
+          <td>${fmtTime(d.total_time)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function ingestEpoch(data) {
+      history.push(data);
+      updateMetrics(data);
+      updateCharts();
+      updateTable();
+    }
+
+    function handleMessage(message) {
+      if (message.type === 'history') {
+        history.length = 0;
+        history.push(...(message.data || []));
+        updateCharts();
+        updateTable();
+        if (history.length) updateMetrics(history[history.length - 1]);
+      }
+      if (message.type === 'epoch_metrics') ingestEpoch(message.data || {});
+      if (message.type === 'run_state') updateRun(message.data || {});
+      if (message.type === 'reset') {
+        history.length = 0;
+        updateMetrics(null);
+        updateCharts();
+        updateTable();
+      }
+    }
+
+    function connect() {
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => {
+        setConnection(true);
+        if (reconnectTimer) {
+          clearInterval(reconnectTimer);
+          reconnectTimer = null;
+        }
+      };
+      ws.onclose = () => {
+        setConnection(false);
+        if (!reconnectTimer) reconnectTimer = setInterval(connect, 3000);
+      };
+      ws.onerror = () => setConnection(false);
+      ws.onmessage = event => handleMessage(JSON.parse(event.data));
+    }
+
+    async function refreshState() {
+      const [historyRes, stateRes] = await Promise.all([fetch(`${httpBase}/history`), fetch(`${httpBase}/state`)]);
+      if (historyRes.ok) {
+        const data = await historyRes.json();
+        handleMessage({ type: 'run_state', data: data.run });
+        handleMessage({ type: 'history', data: data.epochs || [] });
+      }
+      if (stateRes.ok) {
+        const data = await stateRes.json();
+        handleMessage({ type: 'run_state', data: data.run });
+      }
+    }
+
+    async function resetRun() {
+      await fetch(`${httpBase}/reset`, { method: 'POST' });
+      history.length = 0;
+      updateMetrics(null);
+      updateCharts();
+      updateTable();
+      updateRun({ status: 'idle' });
+    }
+
+    connect();
+    refreshState();
+  </script>
+</body>
+</html>

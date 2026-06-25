@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell.exe -ExecutionPolicy Bypass -File scripts/test_monitor_platform_v2.ps1)",
+      "Bash(python demo_gradcam.py)",
+      "Bash(powershell.exe -ExecutionPolicy Bypass -File scripts/run_quick_test.ps1)",
+      "PowerShell(python -m app.gradcam_web --checkpoint outputs\\\\resnet18_20260617_185417\\\\best_model.pt)",
+      "PowerShell(Start-Sleep -Seconds 3; try { $response = Invoke-WebRequest -Uri \"http://localhost:7860\" -TimeoutSec 2 -UseBasicParsing; Write-Host \"[OK] Grad-CAM service is running!\" -ForegroundColor Green } catch { Write-Host \"[WARN] Service not responding yet: $\\($_.Exception.Message\\)\" -ForegroundColor Yellow })",
+      "PowerShell(python -m app.gradcam_web --checkpoint outputs\\\\resnet18_20260617_185417\\\\best_model.pt 2>&1)",
+      "PowerShell(python -m app.gradcam_web --checkpoint outputs\\\\resnet18_20260617_185417\\\\best_model.pt --port 7861)",
+      "PowerShell(Start-Sleep -Seconds 8; try { $response = Invoke-WebRequest -Uri \"http://localhost:7861\" -TimeoutSec 3 -UseBasicParsing; Write-Host \"[OK] Grad-CAM service is running on port 7861!\" -ForegroundColor Green } catch { Write-Host \"[WARN] Service status: $\\($_.Exception.Message\\)\" -ForegroundColor Yellow }; Write-Host \"`nLog output:\"; Get-Content C:\\\\Users\\\\Lenovo\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\d--face\\\\48fac72b-6a70-4437-9339-0ddf2a0f291e\\\\tasks\\\\be0wifs6l.output -Tail 10 -ErrorAction SilentlyContinue)",
+      "PowerShell(Start-Process \"d:\\\\face\\\\web_interface.html\")",
+      "PowerShell(pip install opencv-python)",
+      "PowerShell(Start-Sleep -Seconds 8; try { $response = Invoke-WebRequest -Uri \"http://localhost:7861\" -TimeoutSec 3 -UseBasicParsing; Write-Host \"[OK] Grad-CAM service is running successfully!\" -ForegroundColor Green } catch { Write-Host \"[WARN] $\\($_.Exception.Message\\)\" -ForegroundColor Yellow })",
+      "PowerShell(Start-Sleep -Seconds 8; try { $response = Invoke-WebRequest -Uri \"http://localhost:7861\" -TimeoutSec 3 -UseBasicParsing; Write-Host \"[OK] Grad-CAM service restarted successfully!\" -ForegroundColor Green; Write-Host \"[INFO] Now refresh your browser and upload the image again\" -ForegroundColor Cyan } catch { Write-Host \"[WARN] $\\($_.Exception.Message\\)\" -ForegroundColor Yellow })"
+    ]
+  }
+}
